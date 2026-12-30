@@ -1,6 +1,6 @@
 # AutoFishT
 
-Fabric mod for Minecraft 1.21 that automates the fishing minigame click-timing bar by reading the title HUD text and pressing left click when the target triangle enters the highlighted zone.
+Fabric mod for Minecraft 26.3 that automates the fishing minigame click-timing bar by reading the title HUD text and pressing left click when the target triangle enters the highlighted zone.
 
 ## How it works
 
@@ -23,10 +23,10 @@ No screen capture, no pixel scanning — pure text parsing off the actual title 
 
 ## Requirements
 
-- Minecraft 1.21
-- Fabric Loader 0.15+
+- Minecraft 26.3
+- Fabric Loader 0.19.5+
 - Fabric API
-- Java 21
+- Java 25
 
 ## Project structure
 

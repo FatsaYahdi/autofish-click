@@ -1,12 +1,13 @@
 package saki.autofisht;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.option.KeyBinding;
-import net.minecraft.client.util.InputUtil;
-import net.minecraft.text.Text;
-import net.minecraft.text.Style;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
+import net.minecraft.network.chat.TextColor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -33,8 +34,7 @@ public class AutoFishTClient implements ClientModInitializer {
     private static Float originalYaw = null;
     private static boolean barActiveLastUpdate = false;
 
-    // target hex color confirmed from your logs - triangle turns this when in the click-ready zone
-    private static final int TARGET_RGB = 0xFACC15;
+    private static final int TARGET_RGB = 0xFFFF55;
 
     @Override
     public void onInitializeClient() {
@@ -59,30 +59,29 @@ public class AutoFishTClient implements ClientModInitializer {
         return phases;
     }
 
-    public static void onTitleUpdate(Text titleText) {
-        MinecraftClient client = MinecraftClient.getInstance();
+    public static void onTitleUpdate(Component titleText) {
+        Minecraft client = Minecraft.getInstance();
         String title = titleText.getString();
         boolean hasBar = title.indexOf('▲') >= 0 && title.indexOf('■') >= 0;
 
         if (hasBar) {
             barActiveLastUpdate = true;
 
-            int triangleIdx = title.indexOf('▲');
-            Integer triangleRgb = getRgbAtIndex(titleText, triangleIdx);
-
-            boolean overlapping = triangleRgb != null && triangleRgb == TARGET_RGB;
+            int triangleRgb = findTriangleRgb(titleText, TARGET_RGB);
+            boolean overlapping = triangleRgb == TARGET_RGB;
 
             if (overlapping && !wasOverlapping) {
                 if (combosEnabled) {
                     performComboHit(client);
                 } else {
                     click();
+                    System.out.println("Clicked at index " + triangleIdx);
                 }
             }
             wasOverlapping = overlapping;
         } else {
             if (barActiveLastUpdate && originalYaw != null && client.player != null) {
-                client.player.setYaw(originalYaw);
+                client.player.setYRot(originalYaw);
                 originalYaw = null;
             }
             barActiveLastUpdate = false;
@@ -90,27 +89,29 @@ public class AutoFishTClient implements ClientModInitializer {
         }
     }
 
-    /** Walks the Text component tree, returns the raw RGB int of the color at the given plain-text character index. */
-    private static Integer getRgbAtIndex(Text root, int targetIndex) {
-        int[] counted = {0};
-        Integer[] result = {null};
+    private static int findTriangleRgb(Component root, int targetRgb) {
+        final int[] state = {-1, 0}; // [rgb, cursor]
+        final boolean[] seen = {false, false}; // [tri, sq]
 
-        root.visit((style, asString) -> {
-            int len = asString.length();
-            if (counted[0] <= targetIndex && targetIndex < counted[0] + len) {
-                if (style.getColor() != null) {
-                    result[0] = style.getColor().getRgb();
+        root.visit((style, s) -> {
+            int len = s.length();
+            for (int i = 0; i < len; i++) {
+                char c = s.charAt(i);
+                if (c == '▲') {
+                    seen[0] = true;
+                    TextColor col = style.getColor();
+                    state[0] = col != null ? col.getValue() : -1;
+                } else if (c == '■') {
+                    seen[1] = true;
                 }
-                return Optional.of(Boolean.TRUE);
             }
-            counted[0] += len;
-            return Optional.empty();
+            return (seen[0] && seen[1]) ? Optional.of(Boolean.TRUE) : Optional.empty();
         }, Style.EMPTY);
 
-        return result[0];
+        return (seen[0] && seen[1]) ? state[0] : -2;
     }
 
-    private static void performComboHit(MinecraftClient client) {
+    private static void performComboHit(Minecraft client) {
         if (client.player == null) return;
 
         List<ComboPhase> phases = activePhases();
@@ -120,15 +121,15 @@ public class AutoFishTClient implements ClientModInitializer {
         }
 
         if (originalYaw == null) {
-            originalYaw = client.player.getYaw();
+            originalYaw = client.player.getYRot();
         }
 
         ComboPhase phase = phases.get(hitIndex % phases.size());
 
         switch (phase) {
-            case JUMP -> client.player.jump();
+            case JUMP -> client.player.jumpFromGround();
             case SPIN360 -> yawStepsRemaining = YAW_STEP_COUNT;
-            case NOLOOK -> client.player.setYaw(client.player.getYaw() + 180f);
+            case NOLOOK -> client.player.setYRot(client.player.getYRot() + 180f);
         }
 
         clickDelayTicksRemaining = CLICK_DELAY_TICKS;
@@ -136,15 +137,15 @@ public class AutoFishTClient implements ClientModInitializer {
     }
 
     private static void click() {
-        KeyBinding.onKeyPressed(InputUtil.Type.MOUSE.createFromCode(0));
+        KeyMapping.click(InputConstants.Type.MOUSE.getOrCreate(0));
     }
 
-    private static void onTick(MinecraftClient client) {
+    private static void onTick(Minecraft client) {
         if (client.player == null) return;
 
         if (yawStepsRemaining > 0) {
-            float newYaw = client.player.getYaw() + YAW_STEP_DEGREES;
-            client.player.setYaw(newYaw);
+            float newYaw = client.player.getYRot() + YAW_STEP_DEGREES;
+            client.player.setYRot(newYaw);
             yawStepsRemaining--;
         }
 
